@@ -1570,7 +1570,7 @@ tbody tr:last-child td{border-bottom:none}
 
       <!-- 系统设置 -->
       <section class="view" id="view-settings">
-        <div class="card set-block">
+        <div class="card set-block" id="cloudCard">
           <div class="card-title">登录与多端同步</div>
           <p class="note" id="cloudNote">登录后可以在这台设备之外看到同一份账本。不登录也完全能用，数据只保存在本机浏览器里。</p>
           <div class="sync-acct">
@@ -2437,6 +2437,10 @@ tbody tr:last-child td{border-bottom:none}
 <!-- 云服务 SDK（用于登录与多端同步）。加载失败时页面会自动退回「本机模式」 -->
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <script>
+/* GitHub Pages 版是纯静态托管，云登录会因跨域被拦（点了也没用）。
+   仅在此域名下隐藏全部登录入口，界面一进来就是干净的记账页；
+   WorkBuddy 托管域名不受影响，登录/同步照常。 */
+const IS_GITHUB_PAGES=/github\.io$/i.test(location.hostname);
 /* ================= 数据层 ================= */
 const LS_REC='akanenastume_records_v1', LS_CAT='akanenastume_cats_v1', LS_TAIL='akanenastume_tail_v1', LS_DAILY='akanenastume_daily_v1', LS_PROFILE='akanenastume_profile_v1', LS_LINK='akanenastume_link_v1', LS_WARD='akanenastume_wardrobe_v1', LS_FIG='akanenastume_figures_v1', LS_PRE='akanenastume_preorder_v1';
 const LS_CLOUD='akanenastume_cloud_v1';
@@ -7295,6 +7299,7 @@ function renderWxPane(){
   }
 }
 function showAuth(){
+  if(IS_GITHUB_PAGES)return;   /* 静态版跑不了云登录，别弹没用的登录框 */
   setAuthErr('');
   renderWxPane();
   renderAuthPane();
@@ -8169,6 +8174,18 @@ function toast(msg){
   toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
 }
 
+/* GitHub Pages 静态版：藏掉所有登录入口，进来就是干净的记账页。
+   WorkBuddy 托管域名下 IS_GITHUB_PAGES=false，这段什么都不做。 */
+function applyStaticModeUI(){
+  if(!IS_GITHUB_PAGES)return;
+  ['cloudChip','cloudCard','passCard'].forEach(function(id){
+    const el=document.getElementById(id);
+    if(el)el.style.display='none';
+  });
+  const mask=document.getElementById('authMask');
+  if(mask)mask.classList.remove('show');
+}
+
 /* ================= 初始化 ================= */
 document.getElementById('dateInput').value=todayStr();
 document.getElementById('qpreDate').value=todayStr();
@@ -8181,6 +8198,7 @@ syncTailToWardrobe();   /* 尾款已补清但还没进衣柜的，进来时补�
 fillWardSelects();
 qwPreviewRender();
 renderAll();
+applyStaticModeUI();   /* 静态版隐藏登录入口（须在 renderAll 之后，避免被重渲染覆盖） */
 switchView('diary');   /* 进入即首页：每日总结 */
 /* 有临期尾款就在进入页面后提醒一次（不挡首屏绘制） */
 setTimeout(checkTailDeadlineAlert,600);
@@ -8213,6 +8231,11 @@ document.getElementById('authMask').addEventListener('click',function(e){if(e.ta
 /* syncModal 故意不响应蒙层点击与 Esc：两份数据必须选一份，两个选项都会自动备份 */
 
 (function cloudBoot(){
+  /* GitHub Pages 静态版：不连云端、不引导登录，纯本机记账 */
+  if(IS_GITHUB_PAGES){
+    if(!syncMeta.seen){syncMeta.seen=true;saveSyncMeta()}
+    return;
+  }
   /* 先处理微信授权回调（?code 只能用一次），再恢复已有登录态 */
   if(cloud){
     handleWechatCallback().then(function(){return restoreCloudSession()}).catch(function(){});
